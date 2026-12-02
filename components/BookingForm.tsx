@@ -11,10 +11,9 @@ import {
   Clock,
   Wrench,
   Send,
-  Lock,
   CheckCircle2,
   ArrowRight,
-  Sparkles,
+  LogIn,
 } from 'lucide-react';
 
 interface BookingFormProps {
@@ -55,15 +54,14 @@ const TIME_SLOTS = [
 
 export default function BookingForm({ initialPackage }: BookingFormProps) {
   const [user, setUser] = useState<User | null>(null);
-  const [authLoading, setAuthLoading] = useState<boolean>(true);
 
   const [customerName, setCustomerName] = useState<string>('');
   const [customerWa, setCustomerWa] = useState<string>('');
   const [deviceType, setDeviceType] = useState<'Laptop' | 'PC Desktop'>('Laptop');
   const [deviceModel, setDeviceModel] = useState<string>('');
   const [selectedPackage, setSelectedPackage] = useState<string>(
-  initialPackage || SERVICE_PACKAGES[0].name
- );
+    initialPackage || SERVICE_PACKAGES[0].name
+  );
   const [bookingDate, setBookingDate] = useState<string>('');
   const [bookingTime, setBookingTime] = useState<string>('09:00 WIB');
   const [selectedAddons, setSelectedAddons] = useState<string[]>([]);
@@ -90,7 +88,6 @@ export default function BookingForm({ initialPackage }: BookingFormProps) {
           setCustomerName((prev) => prev || metaName);
         }
       }
-      setAuthLoading(false);
     }
 
     void loadUser();
@@ -125,41 +122,39 @@ export default function BookingForm({ initialPackage }: BookingFormProps) {
     return basePrice + addonTotal;
   }, [selectedPackage, selectedAddons]);
 
-  const handleLoginToBook = async () => {
-    await supabase.auth.signInWithOAuth({
-      provider: 'google',
-      options: {
-        redirectTo: `${window.location.origin}/#booking`,
-      },
-    });
-  };
-
   const toggleAddon = (label: string) => {
     setSelectedAddons((prev) =>
       prev.includes(label) ? prev.filter((item) => item !== label) : [...prev, label]
     );
   };
 
+  const handleDirectGoogleLogin = async () => {
+    await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        redirectTo: `${window.location.origin}/dashboard`,
+      },
+    });
+  };
+
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!user) return;
-
     setErrorMsg(null);
     setSubmitting(true);
 
     try {
       const randomCode = Math.floor(100000 + Math.random() * 900000);
-      const orderCode = `CKR-${randomCode}`;
+      const orderCode = `CWT-${randomCode}`;
       const combinedNotes = [
         `Jam Drop-Off: ${bookingTime}`,
-        notes.trim() ? notes.trim() : null,
+        `Estimasi: Rp ${estimatedTotal.toLocaleString('id-ID')}`,
+        notes.trim() ? `Keluhan: ${notes.trim()}` : null,
       ]
         .filter(Boolean)
         .join(' | ');
 
-      const { error } = await supabase.from('bookings').insert({
+      const bookingPayload = {
         order_code: orderCode,
-        user_id: user.id,
         customer_name: customerName.trim(),
         customer_wa: customerWa.trim(),
         device_type: deviceType,
@@ -170,7 +165,27 @@ export default function BookingForm({ initialPackage }: BookingFormProps) {
         notes: combinedNotes,
         status: 'Menunggu Konfirmasi',
         payment_status: 'Belum Lunas',
-        total_price: estimatedTotal,
+      };
+
+      // Jika belum login, simpan draft ke localStorage lalu arahkan login Google ke /dashboard
+      if (!user) {
+        window.localStorage.setItem(
+          'cakrawiratech_pending_booking',
+          JSON.stringify(bookingPayload)
+        );
+        await supabase.auth.signInWithOAuth({
+          provider: 'google',
+          options: {
+            redirectTo: `${window.location.origin}/dashboard`,
+          },
+        });
+        return;
+      }
+
+      // Jika sudah login, langsung simpan ke database bookings
+      const { error } = await supabase.from('bookings').insert({
+        ...bookingPayload,
+        user_id: user.id,
       });
 
       if (error) {
@@ -198,53 +213,9 @@ export default function BookingForm({ initialPackage }: BookingFormProps) {
     }
   };
 
-  if (authLoading) {
-    return (
-      <div className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-8 text-center text-sm text-slate-500">
-        Memeriksa sesi akun...
-      </div>
-    );
-  }
-
-  if (!user) {
-    return (
-      <div className="rounded-3xl border border-cyan-500/30 bg-gradient-to-br from-white via-slate-50 to-cyan-50/40 dark:from-slate-900 dark:via-slate-900/95 dark:to-cyan-950/20 p-8 sm:p-10 shadow-xl text-center space-y-5">
-        <div className="mx-auto w-14 h-14 rounded-2xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-500 flex items-center justify-center animate-float-slow">
-          <Lock className="w-7 h-7" />
-        </div>
-        <div className="max-w-lg mx-auto space-y-2">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-cyan-500/10 text-cyan-500">
-            <Sparkles className="w-3.5 h-3.5" />
-            Terintegrasi dengan Dashboard Klien
-          </span>
-          <h3 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white">
-            Login Terlebih Dahulu untuk Booking Servis
-          </h3>
-          <p className="text-sm text-slate-600 dark:text-slate-400">
-            Masuk dengan akun Google agar tiket pesanan otomatis tersimpan di{' '}
-            <span className="font-semibold text-slate-900 dark:text-white">
-              Dashboard Klien
-            </span>
-            , memudahkan pantauan progres pengerjaan dan unggah bukti pembayaran QRIS.
-          </p>
-        </div>
-        <div className="pt-2">
-          <button
-            type="button"
-            onClick={() => void handleLoginToBook()}
-            className="inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-2xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-sm shadow-lg shadow-cyan-500/20 transition-all duration-300 hover:-translate-y-0.5 cursor-pointer"
-          >
-            Masuk dengan Akun Google
-            <ArrowRight className="w-4 h-4" />
-          </button>
-        </div>
-      </div>
-    );
-  }
-
   if (createdOrderCode) {
     return (
-      <div className="rounded-3xl border border-emerald-500/30 bg-white dark:bg-slate-900/90 p-8 sm:p-10 text-center space-y-5 shadow-xl">
+      <div className="rounded-3xl border border-emerald-500/30 bg-white dark:bg-slate-900/90 p-6 sm:p-10 text-center space-y-5 shadow-xl">
         <div className="mx-auto w-14 h-14 rounded-2xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center">
           <CheckCircle2 className="w-8 h-8" />
         </div>
@@ -252,7 +223,7 @@ export default function BookingForm({ initialPackage }: BookingFormProps) {
           <p className="text-xs font-semibold uppercase tracking-wider text-emerald-500">
             Booking Berhasil Tercatat
           </p>
-          <h3 className="text-2xl font-extrabold text-slate-900 dark:text-white">
+          <h3 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white">
             Kode Tiket: <span className="font-mono text-cyan-500">{createdOrderCode}</span>
           </h3>
           <p className="text-sm text-slate-600 dark:text-slate-400 max-w-md mx-auto">
@@ -287,20 +258,39 @@ export default function BookingForm({ initialPackage }: BookingFormProps) {
   return (
     <form
       onSubmit={(e) => void handleSubmit(e)}
-      className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 p-6 sm:p-8 shadow-xl space-y-6"
+      className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 p-5 sm:p-8 shadow-xl space-y-6"
     >
+      {/* Status Sesi Akun */}
       <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-slate-100 dark:border-slate-800">
-        <div className="text-xs text-slate-500 dark:text-slate-400">
-          Login sebagai{' '}
-          <span className="font-semibold text-cyan-500">{user.email}</span>
-        </div>
-        <Link
-          href="/dashboard"
-          className="text-xs font-semibold text-cyan-500 hover:underline inline-flex items-center gap-1"
-        >
-          Lihat Riwayat di Dashboard
-          <ArrowRight className="w-3.5 h-3.5" />
-        </Link>
+        {user ? (
+          <>
+            <div className="text-xs text-slate-500 dark:text-slate-400">
+              Login sebagai{' '}
+              <span className="font-semibold text-cyan-500">{user.email}</span>
+            </div>
+            <Link
+              href="/dashboard"
+              className="text-xs font-semibold text-cyan-500 hover:underline inline-flex items-center gap-1"
+            >
+              Lihat Riwayat di Dashboard
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          </>
+        ) : (
+          <>
+            <div className="text-xs text-slate-500 dark:text-slate-400">
+              Isi data di bawah, lalu lanjutkan dengan akun Google saat kirim pesanan.
+            </div>
+            <button
+              type="button"
+              onClick={() => void handleDirectGoogleLogin()}
+              className="text-xs font-semibold text-cyan-500 hover:underline inline-flex items-center gap-1 cursor-pointer"
+            >
+              <LogIn className="w-3.5 h-3.5" />
+              Login Google Sekarang
+            </button>
+          </>
+        )}
       </div>
 
       {errorMsg && (
@@ -467,7 +457,7 @@ export default function BookingForm({ initialPackage }: BookingFormProps) {
                 key={addon.label}
                 type="button"
                 onClick={() => toggleAddon(addon.label)}
-                className={`px-4 py-2.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                className={`px-4 py-2.5 rounded-xl text-xs font-semibold border text-left transition cursor-pointer ${
                   checked
                     ? 'border-cyan-500 bg-cyan-500/15 text-cyan-500'
                     : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-400'
@@ -511,7 +501,11 @@ export default function BookingForm({ initialPackage }: BookingFormProps) {
           className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl bg-cyan-500 hover:bg-cyan-400 disabled:opacity-60 text-slate-950 font-bold text-sm shadow-lg shadow-cyan-500/20 transition-all duration-300 hover:-translate-y-0.5 cursor-pointer"
         >
           <Send className="w-4 h-4" />
-          {submitting ? 'Menyimpan Pesanan...' : 'Booking & Konfirmasi via WhatsApp'}
+          {submitting
+            ? 'Memproses...'
+            : user
+            ? 'Booking & Konfirmasi via WhatsApp'
+            : 'Lanjutkan Booking & Login Google'}
         </button>
       </div>
     </form>

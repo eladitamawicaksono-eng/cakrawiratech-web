@@ -75,9 +75,10 @@ export default function DashboardPage() {
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'unpaid' | 'done'>('all');
   const [deviceFilter, setDeviceFilter] = useState<'ALL' | 'Laptop' | 'PC Desktop'>('ALL');
 
-  // Modal QRIS
+  // Modal QRIS & Notifikasi Draft Booking
   const [showQrisModal, setShowQrisModal] = useState<boolean>(false);
   const [qrisImageError, setQrisImageError] = useState<boolean>(false);
+  const [autoBookedCode, setAutoBookedCode] = useState<string | null>(null);
 
   const isAdmin = useMemo(() => {
     if (!user?.email) return false;
@@ -152,6 +153,26 @@ export default function DashboardPage() {
 
       const adminAccess =
         resolvedProfile.role === 'admin' || ADMIN_EMAILS.includes(emailLower);
+
+      // Simpan otomatis draf booking jika user mengisi formulir sebelum login
+      const pendingRaw = window.localStorage.getItem('cakrawiratech_pending_booking');
+      if (pendingRaw) {
+        window.localStorage.removeItem('cakrawiratech_pending_booking');
+        try {
+          const pendingBooking = JSON.parse(pendingRaw) as Record<string, unknown>;
+          const { error: insertDraftError } = await supabase
+            .from('bookings')
+            .insert({
+              ...pendingBooking,
+              user_id: currentUser.id,
+            });
+          if (!insertDraftError && typeof pendingBooking.order_code === 'string') {
+            setAutoBookedCode(pendingBooking.order_code);
+          }
+        } catch {
+          // Abaikan jika format draf tidak valid
+        }
+      }
 
       await fetchBookings(currentUser, adminAccess);
     },
@@ -423,6 +444,24 @@ export default function DashboardPage() {
       </header>
 
       <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+        {/* Banner Konfirmasi Draf Booking Otomatis */}
+        {autoBookedCode && (
+          <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4 flex items-center justify-between gap-3 text-sm text-emerald-500">
+            <span>
+              Booking Anda dengan kode tiket{' '}
+              <strong className="font-mono">{autoBookedCode}</strong> berhasil dicatat ke sistem!
+            </span>
+            <button
+              type="button"
+              onClick={() => setAutoBookedCode(null)}
+              aria-label="Tutup notifikasi"
+              className="p-1 rounded-lg hover:bg-emerald-500/20 transition cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
         {/* Sapaan & Banner Info */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
