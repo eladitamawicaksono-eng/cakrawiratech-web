@@ -162,6 +162,7 @@ export default function BookingForm({ initialPackage }: BookingFormProps) {
         service_package: selectedPackage,
         addon_services: selectedAddons,
         booking_date: bookingDate || null,
+        estimated_price: estimatedTotal,
         notes: combinedNotes,
         status: 'Menunggu Konfirmasi',
         payment_status: 'Belum Lunas',
