@@ -672,7 +672,7 @@ export default function HomePage() {
       <footer className="border-t border-slate-200 dark:border-slate-800/80 py-8 mt-12">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500 dark:text-slate-400">
           <p className="font-semibold text-slate-700 dark:text-slate-300">
-            © {new Date().getFullYear()} Cakrawiratech. Spesialis Perawatan Laptop &amp; PC.
+            © 2026 Cakrawiratech. Spesialis Perawatan Laptop &amp; PC.
           </p>
           <div className="flex items-center gap-4">
             <Link href="/dashboard" className="hover:text-cyan-500 transition">
